@@ -1,0 +1,26 @@
+{
+  "name": "Defenders 3 - 현대전 도시 수호전",
+  "short_name": "Defenders 3",
+  "description": "현대전 양면 방어 라인 디펜스 웹앱 (좌·우 도로 방어 · 10장 100단계 · 현대 병과 육성 · 전술 보급 상점 · 책갈피)",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#090f18",
+  "theme_color": "#090f18",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

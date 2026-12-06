@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090f18" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Defenders 3" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <title>Defenders 3 - 현대전 도시 수호전</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="appContainer">
+    <!-- 상단 전술 HUD 영역 -->
+    <header id="hudBar">
+      <div class="hud-group wave-box">
+        <div id="waveText" class="wave-title">WAVE 1 / 100</div>
+        <div id="waveSubText" class="wave-sub">작전 대기</div>
+      </div>
+
+      <div class="hud-group gauge-box">
+        <div class="gauge-label-row">
+          <span>🏢 도시 사령부 내구도</span>
+          <span id="baseHpText">600 / 600</span>
+        </div>
+        <div class="progress-track hp-track">
+          <div id="baseHpBar" class="progress-fill hp-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="hud-group gauge-box">
+        <div class="gauge-label-row">
+          <span>⚡ 작전 보급 포인트</span>
+          <span id="costText">26 / 55</span>
+        </div>
+        <div class="progress-track cost-track">
+          <div id="costBar" class="progress-fill cost-fill" style="width: 47%;"></div>
+        </div>
+      </div>
+
+      <div class="hud-group economy-box">
+        <div class="stat-pill gold-pill">💵 <span id="goldText">$80</span></div>
+        <div class="stat-pill unit-pill">🪖 <span id="unitCountText">0 / 12</span></div>
+      </div>
+
+      <div class="hud-group control-box">
+        <button id="shopBtn" class="hud-btn shop-highlight-btn" type="button" title="전술 보급 상점 열기 (단축키 S)">📦<span class="btn-label"> 보급</span></button>
+        <button id="bookmarkBtn" class="hud-btn bookmark-highlight-btn" type="button" title="작전 책갈피 저장 · 회귀 (단축키 B)">🔖<span class="btn-label"> 책갈피</span></button>
+        <button id="menuBtn" class="hud-btn menu-highlight-btn" type="button" title="작전 브리핑 · 병과/적군 도감 (단축키 H)">📡<span class="btn-label"> 도감</span></button>
+        <button id="fullscreenBtn" class="hud-btn fullscreen-highlight-btn" type="button" title="전체화면 전환 (단축키 F)">⛶</button>
+        <button id="soundBtn" class="hud-btn" type="button" title="사운드 켜기/끄기 (단축키 M)">🔊</button>
+        <button id="speedBtn" class="hud-btn" type="button" title="작전 속도 전환">⏩ 1x</button>
+        <button id="pauseBtn" class="hud-btn" type="button" title="일시정지 (Space)">⏸<span class="btn-label"> 정지</span></button>
+      </div>
+    </header>
+
+    <!-- 중앙 양면 도시 전장 캔버스 (1280 x 480) -->
+    <main id="canvasWrapper">
+      <canvas id="gameCanvas" width="1280" height="480"></canvas>
+      <div id="activeBuffBanner" class="active-buff-banner hidden"></div>
+      <div class="field-bottom-strip">
+        <div id="potionQuickBar" class="potion-quick-bar"></div>
+        <div class="field-synergy-bar">
+          <span class="field-synergy-label">🎖️ 전술 시너지</span>
+          <div id="synergyList" class="synergy-badges"></div>
+        </div>
+      </div>
+      <div id="battleToast" class="battle-toast hidden"></div>
+      <button id="resumeUpgradeModalBtn" class="floating-upgrade-btn hidden" type="button">
+        🔧 병력 정비 / 다음 웨이브 출격
+      </button>
+    </main>
+
+    <!-- 하단 지휘 패널: 좌측 현대 병과 투입 / 우측 전술 액티브 스킬 -->
+    <footer id="bottomPanel">
+      <section class="panel-section summon-section">
+        <div class="section-header">
+          <span class="section-title">🪖 현대군 병력 배치 <small>(카드 클릭 후 좌/우 도로 타일 클릭 · 더블클릭 시 취약 전선 자동 투입)</small></span>
+          <button id="retreatModeBtn" class="retreat-btn" type="button" title="우클릭으로도 병력을 철수시켜 보급 포인트 일부를 회수합니다">
+            🔄 철수 모드 (우클릭)
+          </button>
+        </div>
+        <div id="heroCardsContainer" class="cards-row"></div>
+      </section>
+
+      <section class="panel-section skill-section">
+        <div class="section-header">
+          <span class="section-title">🎯 전술 지휘 스킬 <small>(단축키 1 ~ 4 / 해당 병과 배치 시 활성화)</small></span>
+        </div>
+        <div id="skillCardsContainer" class="skills-row"></div>
+      </section>
+    </footer>
+
+    <!-- 웨이브 클리어 및 병력 강화 모달 -->
+    <div id="upgradeModal" class="modal-backdrop hidden">
+      <div class="modal-card upgrade-modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="upgradeModalTitle">🎖️ WAVE 1 방어 성공!</h2>
+            <p id="upgradeModalReward" class="modal-subtitle">작전 보상으로 전술 자금을 확보했습니다. 병과 장비와 도시 사령부를 강화하세요.</p>
+          </div>
+          <div class="modal-gold-badge">작전 자금: 💵 <span id="modalGoldText">$0</span></div>
+        </div>
+
+        <div id="upgradeList" class="upgrade-grid"></div>
+
+        <div class="modal-footer">
+          <button id="upgradeBookmarkBtn" class="secondary-btn" type="button">🔖 책갈피 저장</button>
+          <button id="upgradeShopBtn" class="secondary-btn" type="button">📦 전술 보급 상점</button>
+          <button id="inspectFieldBtn" class="secondary-btn" type="button">🔍 좌/우 전선 배치 정비</button>
+          <button id="nextWaveBtn" class="primary-btn" type="button">🚀 다음 웨이브 교전 개시!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 작전 메뉴 (스토리 · 기본정보 · 병과/적군 도감) 모달 -->
+    <div id="gameMenuModal" class="modal-backdrop hidden">
+      <div class="modal-card menu-modal-card">
+        <div class="menu-top-bar">
+          <div>
+            <h2 class="menu-main-title">🏙️ DEFENDERS 3 : 현대전 도시 수호전</h2>
+            <p class="menu-main-sub">좌·우 양면 고속도로 도시 방어 디펜스 · 10장 100단계 &amp; Lv.100 첨단 장비 진화</p>
+          </div>
+          <button id="menuTopCloseBtn" class="hud-btn" type="button" title="닫기 (ESC)">✕</button>
+        </div>
+
+        <nav id="menuTabs" class="menu-tabs" aria-label="작전 메뉴 탭">
+          <button class="menu-tab-btn active" type="button" data-tab="story">🗺️ 작전 브리핑</button>
+          <button class="menu-tab-btn" type="button" data-tab="heroes">🪖 아군 병과 도감</button>
+          <button class="menu-tab-btn" type="button" data-tab="synergy">🎖️ 시너지 · 장비 진화</button>
+          <button class="menu-tab-btn" type="button" data-tab="enemies">🚜 적군 병기 · 보스 도감</button>
+        </nav>
+
+        <div id="menuTabContent" class="menu-tab-content"></div>
+
+        <div class="modal-footer menu-footer">
+          <span class="menu-footer-tip">💡 전투 중에도 [📦 보급(S)] · [🔖 책갈피(B)] · [📡 도감(H)]을 언제든 열 수 있습니다.</span>
+          <div class="menu-footer-actions">
+            <button id="menuResumeBookmarkBtn" class="secondary-btn hidden" type="button">🔖 책갈피 이어하기</button>
+            <button id="closeMenuBtn" class="primary-btn" type="button">🚀 도시 방어 작전 개시!</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 전술 보급 상점 모달 -->
+    <div id="shopModal" class="modal-backdrop hidden">
+      <div class="modal-card shop-modal-card">
+        <div class="modal-header">
+          <div>
+            <h2>📦 전술 군수 보급 상점</h2>
+            <p class="modal-subtitle">확보한 작전 자금으로 야전 수리 · 능동방어막 · 오버드라이브 · 광역 EMP 등 전술 물자를 보급받으세요. (최대 5개씩 보유)</p>
+          </div>
+          <div class="modal-gold-badge">작전 자금: 💵 <span id="shopGoldText">$0</span></div>
+        </div>
+
+        <div id="shopItemList" class="shop-grid"></div>
+
+        <div class="modal-footer">
+          <span class="menu-footer-tip">💡 보급품은 전장 하단 퀵바 클릭 또는 단축키 <strong>Q · W · E · R · T · Y</strong>로 양쪽 전선에 즉시 투입합니다.</span>
+          <button id="closeShopBtn" class="primary-btn" type="button">🚀 전선으로 복귀</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 작전 책갈피 (체크포인트 저장 / 회귀) 모달 -->
+    <div id="bookmarkModal" class="modal-backdrop hidden">
+      <div class="modal-card bookmark-modal-card">
+        <div class="modal-header">
+          <div>
+            <h2>🔖 작전 책갈피 (체크포인트 회귀)</h2>
+            <p class="modal-subtitle">현재 전황(웨이브 · 좌/우 배치 병력 · 장비 레벨 · 자금 · 보급품)을 저장해 언제든 해당 시점으로 복귀할 수 있습니다.</p>
+          </div>
+          <button id="bookmarkTopCloseBtn" class="hud-btn" type="button" title="닫기 (ESC)">✕</button>
+        </div>
+
+        <div id="bookmarkSlotList" class="bookmark-slot-list"></div>
+
+        <div class="modal-footer">
+          <span class="menu-footer-tip">💾 책갈피는 브라우저 로컬 저장소에 영구 보관됩니다.</span>
+          <button id="closeBookmarkBtn" class="primary-btn" type="button">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 작전 종료 (승리 / 패배) 모달 -->
+    <div id="gameEndModal" class="modal-backdrop hidden">
+      <div class="modal-card end-modal-card">
+        <h2 id="endTitle">🏆 도시 수호 완료!</h2>
+        <p id="endSummary" class="modal-subtitle">좌·우 모든 고속도로의 적 기갑 공세를 완벽히 격퇴했습니다!</p>
+        <div id="endStats" class="end-stats-box"></div>
+        <div class="modal-footer center-footer">
+          <button id="endReturnBookmarkBtn" class="primary-btn bookmark-return-btn hidden" type="button">🔖 책갈피로 회귀하기</button>
+          <button id="endOpenBookmarksBtn" class="secondary-btn hidden" type="button">📂 책갈피 선택</button>
+          <button id="restartBtn" class="secondary-btn" type="button">🔄 새 작전 시작</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

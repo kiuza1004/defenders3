@@ -1,0 +1,12 @@
+{
+  "name": "defenders3",
+  "version": "1.0.0",
+  "description": "Defenders 3 - 현대전 양면 도시 방어 라인 디펜스 웹앱",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "verify": "node scripts/verify.js",
+    "build": "node scripts/verify.js"
+  },
+  "license": "MIT"
+}
