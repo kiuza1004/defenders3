@@ -11,6 +11,7 @@ class DefendersGame {
     this.ctx = this.canvas.getContext('2d');
     this.sound = new SoundManager();
     this.renderer = new BattlefieldRenderer();
+    this.customizer = new CharacterCustomizer(this);
 
     this.dom = {
       appContainer: document.getElementById('appContainer'),
@@ -80,6 +81,7 @@ class DefendersGame {
     this.bookmarks = this.loadBookmarksFromStorage();
 
     this.resetState();
+    this.customizer.init();
     this.bindEvents();
     this.handleViewportScale();
     this.renderStaticUI();
@@ -255,6 +257,7 @@ class DefendersGame {
     this.dom.menuTabs.addEventListener('click', (e) => {
       const btn = e.target.closest('.menu-tab-btn');
       if (!btn) return;
+      this.customizer.editingTarget = null;
       this.renderMenuTab(btn.dataset.tab);
     });
     this.dom.menuTopCloseBtn.addEventListener('click', () => this.closeGameMenu());
@@ -491,9 +494,14 @@ class DefendersGame {
       radius: cfg.radius,
       maxHp: Math.round(cfg.maxHp * hpScale),
       hp: Math.round(cfg.maxHp * hpScale),
+      hpScale,
       atk: Math.round(cfg.atk * atkScale),
       atkScale,
       def: cfg.def + defBonus,
+      defBonus,
+      goldScale,
+      visualType: cfg.visualType || cfg.id,
+      accessory: cfg.accessory || 'none',
       speed: cfg.speed,
       range: cfg.range,
       attackInterval: cfg.attackInterval,
@@ -676,6 +684,8 @@ class DefendersGame {
       type: heroType,
       name: cfg.name,
       color: cfg.color,
+      visualType: cfg.visualType || heroType,
+      accessory: cfg.accessory || 'none',
       cost: cfg.cost,
       lane,
       col,
@@ -2051,6 +2061,7 @@ class DefendersGame {
   }
 
   closeGameMenu() {
+    this.customizer.editingTarget = null;
     this.dom.gameMenuModal.classList.add('hidden');
     if (this.menuOpenedInitial) {
       this.menuOpenedInitial = false;
@@ -2106,21 +2117,42 @@ class DefendersGame {
         </div>
       `;
     } else if (tab === 'heroes') {
+      if (this.customizer.editingTarget && this.customizer.editingTarget.kind === 'hero') {
+        this.customizer.renderEditor(box, 'hero', this.customizer.editingTarget.id);
+        return;
+      }
+
+      const customCount = HERO_ORDER.filter((id) => this.customizer.isCustomized('hero', id)).length;
       box.innerHTML = `
+        <div class="bestiary-toolbar">
+          <div class="bestiary-toolbar-note">
+            🛠️ <strong>아군 병과 커스텀 저장: ${customCount} / ${HERO_ORDER.length}종</strong> · 투명 PNG 그림·외부 사진으로 캐릭터를 자유롭게 변경할 수 있습니다.
+          </div>
+          <div class="bestiary-toolbar-actions">
+            <button type="button" class="mini-action-btn danger-btn" id="resetAllHeroesBtn">🔄 아군 전체 초기화</button>
+          </div>
+        </div>
         <div class="guide-hero-grid">
           ${HERO_ORDER.map((id, idx) => {
             const cfg = CONFIG.HEROES[id];
             const guide = CONFIG.LORE.heroGuides[id];
             const skill = CONFIG.SKILLS[idx];
             const st = this.computeHeroBaseStats(id);
+            const isCustom = this.customizer.isCustomized('hero', id);
+            const hasImg = this.customizer.hasCustomImage('hero', id);
+            const badge = hasImg
+              ? '<span class="custom-badge">🖼️ 커스텀 그림</span>'
+              : isCustom
+                ? '<span class="custom-badge">✨ 커스텀</span>'
+                : '';
             return `
-              <div class="guide-hero-card">
+              <div class="guide-hero-card ${isCustom ? 'custom-modified' : ''}">
                 <div class="portrait-frame">
                   <canvas class="portrait-canvas" data-hero-portrait="${id}" width="78" height="78"></canvas>
                 </div>
                 <div class="guide-hero-body">
                   <div class="guide-hero-head">
-                    <span class="guide-hero-title">${cfg.emoji} ${escapeHtml(guide.title)}</span>
+                    <span class="guide-hero-title">${escapeHtml(cfg.emoji)} ${escapeHtml(cfg.name)}${badge}</span>
                     <span class="guide-role-pill">${escapeHtml(cfg.role)}</span>
                   </div>
                   <div class="guide-stat-chips">
@@ -2134,14 +2166,45 @@ class DefendersGame {
                   <div class="guide-desc-text">${escapeHtml(guide.bio)} ${escapeHtml(guide.mechanics)}</div>
                   <div class="guide-skill-box"><strong>[${skill.key}] ${skill.icon} ${escapeHtml(skill.name)}:</strong> ${escapeHtml(skill.desc)}</div>
                   <div class="guide-perk-text">⭐ ${escapeHtml(guide.growth)}</div>
+                  <div class="bestiary-card-actions">
+                    <button type="button" class="mini-action-btn edit-btn" data-hero-edit="${id}">✏️ 수정 · 그림 적용</button>
+                    <button type="button" class="mini-action-btn" data-hero-export="${id}">🖼️ PNG 저장</button>
+                    ${isCustom ? `<button type="button" class="mini-action-btn danger-btn" data-hero-reset="${id}">↺ 복원</button>` : ''}
+                  </div>
                 </div>
               </div>
             `;
           }).join('')}
         </div>
       `;
+
+      const resetAllBtn = box.querySelector('#resetAllHeroesBtn');
+      if (resetAllBtn) {
+        resetAllBtn.addEventListener('click', async () => {
+          await this.customizer.resetAllCustomHeroes();
+          this.renderMenuTab('heroes');
+        });
+      }
       box.querySelectorAll('[data-hero-portrait]').forEach((cv) => {
-        this.renderer.renderHeroPortrait(cv, cv.dataset.heroPortrait);
+        this.renderer.renderHeroPortrait(cv, cv.dataset.heroPortrait, null, this.customizer);
+      });
+      box.querySelectorAll('[data-hero-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.customizer.editingTarget = { kind: 'hero', id: btn.dataset.heroEdit };
+          this.renderMenuTab('heroes');
+        });
+      });
+      box.querySelectorAll('[data-hero-export]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.heroExport;
+          this.customizer.exportCharacterPng('hero', id, CONFIG.HEROES[id], this.customizer.getCustomImage('hero', id));
+        });
+      });
+      box.querySelectorAll('[data-hero-reset]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await this.customizer.resetSingleCustomHero(btn.dataset.heroReset);
+          this.renderMenuTab('heroes');
+        });
       });
     } else if (tab === 'synergy') {
       box.innerHTML = `
@@ -2170,20 +2233,41 @@ class DefendersGame {
         </div>
       `;
     } else if (tab === 'enemies') {
+      if (this.customizer.editingTarget && this.customizer.editingTarget.kind === 'enemy') {
+        this.customizer.renderEditor(box, 'enemy', this.customizer.editingTarget.id);
+        return;
+      }
+
       const allEnemies = Object.values(CONFIG.ENEMIES);
+      const customCount = allEnemies.filter((e) => this.customizer.isCustomized('enemy', e.id)).length;
       box.innerHTML = `
+        <div class="bestiary-toolbar">
+          <div class="bestiary-toolbar-note">
+            🛠️ <strong>적군·보스 커스텀 저장: ${customCount} / ${allEnemies.length}종</strong> · 투명 PNG 저장 후 수정하거나 외부 사진을 불러와 즉시 적용할 수 있습니다.
+          </div>
+          <div class="bestiary-toolbar-actions">
+            <button type="button" class="mini-action-btn danger-btn" id="resetAllEnemiesBtn">🔄 적군 전체 초기화</button>
+          </div>
+        </div>
         <div class="enemy-guide-grid">
           ${allEnemies
             .map((e) => {
               const g = CONFIG.LORE.enemyGuides[e.id] || { role: '적군', desc: '' };
+              const isCustom = this.customizer.isCustomized('enemy', e.id);
+              const hasImg = this.customizer.hasCustomImage('enemy', e.id);
+              const badge = hasImg
+                ? '<span class="custom-badge">🖼️ 커스텀 그림</span>'
+                : isCustom
+                  ? '<span class="custom-badge">✨ 커스텀</span>'
+                  : '';
               return `
-                <div class="enemy-guide-card ${e.isBoss ? 'is-boss' : ''}">
+                <div class="enemy-guide-card ${e.isBoss ? 'is-boss' : ''} ${isCustom ? 'custom-modified' : ''}">
                   <div class="portrait-frame">
                     <canvas class="portrait-canvas" data-enemy-portrait="${e.id}" width="78" height="78"></canvas>
                   </div>
                   <div class="guide-hero-body">
                     <div class="guide-hero-head">
-                      <span class="guide-hero-title">${e.emoji} ${escapeHtml(e.name)}</span>
+                      <span class="guide-hero-title">${escapeHtml(e.emoji)} ${escapeHtml(e.name)}${badge}</span>
                       <span class="guide-role-pill ${e.isBoss ? 'boss' : ''}">${escapeHtml(g.role)}</span>
                     </div>
                     <div class="guide-stat-chips">
@@ -2194,6 +2278,11 @@ class DefendersGame {
                       ${e.rangedResist > 0 ? `<span class="guide-chip">🎯원거리저항 ${Math.round(e.rangedResist * 100)}%</span>` : ''}
                     </div>
                     <div class="guide-desc-text">${escapeHtml(g.desc)}</div>
+                    <div class="bestiary-card-actions">
+                      <button type="button" class="mini-action-btn edit-btn" data-enemy-edit="${e.id}">✏️ 수정 · 그림 적용</button>
+                      <button type="button" class="mini-action-btn" data-enemy-export="${e.id}">🖼️ PNG 저장</button>
+                      ${isCustom ? `<button type="button" class="mini-action-btn danger-btn" data-enemy-reset="${e.id}">↺ 복원</button>` : ''}
+                    </div>
                   </div>
                 </div>
               `;
@@ -2201,8 +2290,34 @@ class DefendersGame {
             .join('')}
         </div>
       `;
+
+      const resetAllBtn = box.querySelector('#resetAllEnemiesBtn');
+      if (resetAllBtn) {
+        resetAllBtn.addEventListener('click', async () => {
+          await this.customizer.resetAllCustomEnemies();
+          this.renderMenuTab('enemies');
+        });
+      }
       box.querySelectorAll('[data-enemy-portrait]').forEach((cv) => {
-        this.renderer.renderEnemyPortrait(cv, CONFIG.ENEMIES[cv.dataset.enemyPortrait]);
+        this.renderer.renderEnemyPortrait(cv, CONFIG.ENEMIES[cv.dataset.enemyPortrait], this.customizer);
+      });
+      box.querySelectorAll('[data-enemy-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.customizer.editingTarget = { kind: 'enemy', id: btn.dataset.enemyEdit };
+          this.renderMenuTab('enemies');
+        });
+      });
+      box.querySelectorAll('[data-enemy-export]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.enemyExport;
+          this.customizer.exportCharacterPng('enemy', id, CONFIG.ENEMIES[id], this.customizer.getCustomImage('enemy', id));
+        });
+      });
+      box.querySelectorAll('[data-enemy-reset]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await this.customizer.resetSingleCustomEnemy(btn.dataset.enemyReset);
+          this.renderMenuTab('enemies');
+        });
       });
     }
   }

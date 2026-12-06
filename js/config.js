@@ -717,6 +717,55 @@ const HERO_ORDER = ['vanguard', 'antitank', 'sniper', 'medic'];
 const BOOKMARK_STORAGE_KEY = 'defenders3_bookmarks_v1';
 const BOOKMARK_SLOT_COUNT = 3;
 
+const ENEMY_CUSTOM_STORAGE_KEY = 'defenders3_custom_enemies_v1';
+const HERO_CUSTOM_STORAGE_KEY = 'defenders3_custom_heroes_v1';
+const CUSTOM_IMAGE_DB_NAME = 'defenders3_custom_images_db';
+const CUSTOM_IMAGE_STORE_NAME = 'characterSprites';
+const CUSTOM_IMAGE_FALLBACK_KEY = 'defenders3_custom_images_fallback_v1';
+const CUSTOM_IMAGE_EXPORT_SIZE = 256;
+const CUSTOM_IMAGE_MAX_RAW_BYTES = 20 * 1024 * 1024;
+
+const ENEMY_VISUAL_OPTIONS = [
+  { id: 'militia', label: '🪖 무장 돌격병형' },
+  { id: 'humvee', label: '🚙 경장갑 전술차형' },
+  { id: 'rpg_trooper', label: '🔫 저격·RPG 분대형' },
+  { id: 'drone', label: '🛸 자폭 FPV 드론형' },
+  { id: 'apc', label: '🚐 장갑 수송차(IFV)형' },
+  { id: 'artillery', label: '🚚 다연장 로켓(MLRS)형' },
+  { id: 'specops', label: '🥷 특수 강습 기동대형' },
+  { id: 'mbt', label: '🚜 주력 중전차(MBT)형' },
+  { id: 'boss_juggernaut', label: '👑 보스: 기갑차 타이탄형' },
+  { id: 'boss_carrier', label: '👑 보스: 드론 모함 하이브형' },
+  { id: 'boss_thermobaric', label: '👑 보스: 화염전차 인페르노형' },
+  { id: 'boss_gunship', label: '👑 보스: 공격헬기 아파치-X형' },
+  { id: 'boss_railmech', label: '👑 보스: 레일건 오메가형' }
+];
+
+const HERO_VISUAL_OPTIONS = [
+  { id: 'vanguard', label: '🛡️ 기갑방패병형' },
+  { id: 'antitank', label: '🚀 대전차병형' },
+  { id: 'sniper', label: '🎯 특임저격수형' },
+  { id: 'medic', label: '✚ 의무드론병형' }
+];
+
+const CHARACTER_ACCESSORY_OPTIONS = [
+  { id: 'none', label: '없음 (기본 외형)' },
+  { id: 'crown', label: '👑 사령관 황금 왕관' },
+  { id: 'radar', label: '📡 전술 레이더 링' },
+  { id: 'fireAura', label: '🔥 열압력 화염 오라' },
+  { id: 'empAura', label: '⚡ EMP 플라즈마 오라' },
+  { id: 'halo', label: '✨ 황금 지휘 후광' }
+];
+
+const DEFAULT_ENEMIES = JSON.parse(JSON.stringify(CONFIG.ENEMIES));
+const DEFAULT_ENEMY_GUIDES = JSON.parse(JSON.stringify(CONFIG.LORE.enemyGuides));
+const DEFAULT_HEROES = JSON.parse(JSON.stringify(CONFIG.HEROES));
+const DEFAULT_HERO_GUIDES = JSON.parse(JSON.stringify(CONFIG.LORE.heroGuides));
+
+function isValidHexColor(value) {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.trim());
+}
+
 const SHOP_ITEMS = [
   {
     id: 'hpBoost',
@@ -857,6 +906,12 @@ if (typeof module !== 'undefined' && module.exports) {
     SHOP_ITEMS,
     BOOKMARK_STORAGE_KEY,
     BOOKMARK_SLOT_COUNT,
+    DEFAULT_ENEMIES,
+    DEFAULT_HEROES,
+    ENEMY_VISUAL_OPTIONS,
+    HERO_VISUAL_OPTIONS,
+    CHARACTER_ACCESSORY_OPTIONS,
+    isValidHexColor,
     clamp,
     getDistance,
     getColSide,

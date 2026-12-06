@@ -32,6 +32,7 @@ const requiredFiles = [
   'js/config.js',
   'js/sound.js',
   'js/renderer.js',
+  'js/customizer.js',
   'js/game.js'
 ];
 requiredFiles.forEach(checkFileExists);
@@ -41,7 +42,7 @@ assert.strictEqual(manifest.short_name, 'Defenders 3');
 console.log('  [OK] manifest.json valid');
 
 // 2. JS Syntax checks
-['js/config.js', 'js/sound.js', 'js/renderer.js', 'js/game.js', 'scripts/serve.js'].forEach(checkSyntax);
+['js/config.js', 'js/sound.js', 'js/renderer.js', 'js/customizer.js', 'js/game.js', 'scripts/serve.js'].forEach(checkSyntax);
 
 // 3. DOM ID cross-check between index.html and js/game.js
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -133,7 +134,7 @@ const sandbox = {
 };
 sandbox.window.window = sandbox.window;
 vm.createContext(sandbox);
-for (const f of ['js/config.js', 'js/sound.js', 'js/renderer.js', 'js/game.js']) {
+for (const f of ['js/config.js', 'js/sound.js', 'js/renderer.js', 'js/customizer.js', 'js/game.js']) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox, { filename: f });
 }
 const sim = vm.runInContext(`
@@ -155,12 +156,19 @@ const sim = vm.runInContext(`
   g.buyShopItem('freeze'); g.usePotion('freeze');
   g.buyShopItem('invincible'); g.usePotion('invincible');
   g.buyUpgrade('vanguard', 5); g.buyUpgrade('base', 1);
+  // 캐릭터 커스텀 저장/적용/초기화 검증 (아군 & 적군)
+  g.customizer.applyHeroOverride('vanguard', g.customizer.sanitizeHeroDraft('vanguard', { name: '특수방패대', color: '#22d3ee', accessory: 'crown', maxHp: 700 }));
+  g.customizer.applyEnemyOverride('mbt', g.customizer.sanitizeEnemyDraft('mbt', { name: '슈퍼전차', color: '#f43f5e', accessory: 'fireAura', maxHp: 2000 }));
+  const customHeroName = CONFIG.HEROES.vanguard.name;
+  const customEnemyName = CONFIG.ENEMIES.mbt.name;
   g.renderer.render(g);
   g.saveBookmark(0); g.loadBookmark(0);
-  ({ wave: g.waveIndex + 1, heroes: g.heroes.length, lvVanguard: g.levels.vanguard, lvBase: g.levels.base });
+  ({ wave: g.waveIndex + 1, heroes: g.heroes.length, lvVanguard: g.levels.vanguard, lvBase: g.levels.base, customHeroName, customEnemyName });
 `, sandbox);
 assert.strictEqual(sim.lvVanguard, 6);
 assert.strictEqual(sim.lvBase, 2);
+assert.strictEqual(sim.customHeroName, '특수방패대');
+assert.strictEqual(sim.customEnemyName, '슈퍼전차');
 assert.ok(sim.heroes >= 4);
 console.log('  [OK] Headless combat, skills, shop, upgrade, renderer & bookmark simulation passed:', JSON.stringify(sim));
 console.log('=== Verification PASSED ===');

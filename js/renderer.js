@@ -56,7 +56,7 @@ class BattlefieldRenderer {
 
     // 적군 병기 렌더링
     for (const enemy of game.enemies) {
-      this.renderEnemy(ctx, enemy, sx, sy, uScale, nowSec);
+      this.renderEnemy(ctx, game, enemy, sx, sy, uScale, nowSec);
     }
 
     // 투사체 (예광탄, 로켓, 저격 레이저, 나노 드론 힐)
@@ -493,11 +493,25 @@ class BattlefieldRenderer {
       ctx.stroke();
     }
 
-    // 병과 본체 (좌우 방향 반영)
+    // 특수 장식/오라 (뒷배경 오라)
+    const cfg = CONFIG.HEROES[hero.type] || {};
+    const accessory = hero.accessory || cfg.accessory || 'none';
+    this.drawCharacterAccessory(ctx, accessory, 22, nowSec, 'back');
+
+    // 병과 본체 (커스텀 이미지 우선, 좌우 방향 반영)
+    const customImg = game.customizer ? game.customizer.getCustomImage('hero', hero.type) : null;
     ctx.save();
     ctx.scale(facing, 1);
-    this.drawModernHeroBody(ctx, hero.type, tier, nowSec, swing);
+    if (customImg) {
+      const bob = Math.sin(nowSec * 4.5) * 1.4;
+      const drawSize = 54;
+      ctx.drawImage(customImg, -drawSize * 0.5 + swing * 4, -drawSize * 0.54 + bob, drawSize, drawSize);
+    } else {
+      this.drawModernHeroBody(ctx, hero.visualType || cfg.visualType || hero.type, tier, nowSec, swing, hero.color);
+    }
     ctx.restore();
+
+    this.drawCharacterAccessory(ctx, accessory, 22, nowSec, 'front');
 
     // 상단 체력바
     const hpW = 42;
@@ -526,7 +540,66 @@ class BattlefieldRenderer {
     ctx.restore();
   }
 
-  drawModernHeroBody(ctx, type, tier, nowSec, swing) {
+  drawCharacterAccessory(ctx, accessory, radius, nowSec, layer) {
+    if (!accessory || accessory === 'none') return;
+    ctx.save();
+    if (layer === 'back') {
+      if (accessory === 'fireAura') {
+        const pulse = 1 + 0.08 * Math.sin(nowSec * 8);
+        const grad = ctx.createRadialGradient(0, 0, radius * 0.3, 0, 0, radius * 1.45 * pulse);
+        grad.addColorStop(0, 'rgba(249, 115, 22, 0.45)');
+        grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.45 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (accessory === 'empAura') {
+        const pulse = 1 + 0.07 * Math.cos(nowSec * 7);
+        const grad = ctx.createRadialGradient(0, 0, radius * 0.3, 0, 0, radius * 1.45 * pulse);
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.45 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (accessory === 'radar') {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 7, nowSec * 1.6, nowSec * 1.6 + Math.PI * 1.7);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else if (layer === 'front') {
+      if (accessory === 'crown') {
+        const cy = -radius - 6;
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-9, cy + 5);
+        ctx.lineTo(-11, cy - 4);
+        ctx.lineTo(-4, cy);
+        ctx.lineTo(0, cy - 7);
+        ctx.lineTo(4, cy);
+        ctx.lineTo(11, cy - 4);
+        ctx.lineTo(9, cy + 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (accessory === 'halo') {
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -radius - 5, 13, 4.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawModernHeroBody(ctx, type, tier, nowSec, swing, accentColor = null) {
     const bob = Math.sin(nowSec * 4.5) * 1.4;
     ctx.translate(0, bob);
 
@@ -654,11 +727,14 @@ class BattlefieldRenderer {
     }
   }
 
-  renderEnemy(ctx, enemy, sx, sy, uScale, nowSec) {
+  renderEnemy(ctx, game, enemy, sx, sy, uScale, nowSec) {
     const px = enemy.x * sx;
     const py = enemy.y * sy;
     const swing = enemy.attackAnim > 0 ? Math.sin((enemy.attackAnim / 0.24) * Math.PI) : 0;
     const dir = enemy.dir || (enemy.side === 'west' ? 1 : -1);
+    const cfg = CONFIG.ENEMIES[enemy.type] || {};
+    const accessory = enemy.accessory || cfg.accessory || 'none';
+    const customImg = game && game.customizer ? game.customizer.getCustomImage('enemy', enemy.type) : null;
 
     ctx.save();
     ctx.translate(px, py);
@@ -670,11 +746,26 @@ class BattlefieldRenderer {
     ctx.ellipse(0, enemy.radius * 0.85, enemy.radius * 0.9, enemy.radius * 0.3, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 본체 (진행 방향을 바라봄: west에서 오면 오른쪽(+1), east에서 오면 왼쪽(-1))
+    this.drawCharacterAccessory(ctx, accessory, enemy.radius, nowSec, 'back');
+
+    // 본체 (커스텀 그림 우선, 진행 방향 반영)
     ctx.save();
     ctx.scale(dir, 1);
-    this.drawModernEnemyBody(ctx, enemy, nowSec, swing);
+    if (customImg) {
+      const bob = Math.sin(nowSec * 6 + (enemy.uid || 0)) * 1.6;
+      const drawSize = Math.max(36, enemy.radius * 2.55);
+      ctx.drawImage(customImg, -drawSize * 0.5 + swing * 4, -drawSize * 0.54 + bob, drawSize, drawSize);
+    } else {
+      this.drawModernEnemyBody(
+        ctx,
+        { ...enemy, type: enemy.visualType || cfg.visualType || enemy.type },
+        nowSec,
+        swing
+      );
+    }
     ctx.restore();
+
+    this.drawCharacterAccessory(ctx, accessory, enemy.radius, nowSec, 'front');
 
     // EMP 기절 / 둔화 상태 표시
     if (enemy.stunTimer > 0) {
@@ -1031,31 +1122,75 @@ class BattlefieldRenderer {
     ctx.restore();
   }
 
-  renderHeroPortrait(canvas, heroType) {
+  renderHeroPortrait(canvas, heroType, overrideCfg = null, customizer = null) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    const cfg = overrideCfg || CONFIG.HEROES[heroType] || {};
+    const accessory = cfg.accessory || 'none';
+    const customImg = cfg.useNoCustomImage
+      ? null
+      : cfg.overrideImageEl || (customizer ? customizer.getCustomImage('hero', heroType) : null);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
-    ctx.translate(canvas.width * 0.5, canvas.height * 0.58);
-    ctx.scale(1.45, 1.45);
-    this.drawModernHeroBody(ctx, heroType, 2, 0, 0);
+    const s = canvas.width / 78;
+    ctx.translate(canvas.width * 0.5, canvas.height * 0.56);
+    ctx.scale(s, s);
+
+    this.drawCharacterAccessory(ctx, accessory, 24, 0, 'back');
+    if (customImg) {
+      const sz = 62;
+      ctx.drawImage(customImg, -sz * 0.5, -sz * 0.52, sz, sz);
+    } else {
+      ctx.save();
+      ctx.scale(1.4, 1.4);
+      this.drawModernHeroBody(ctx, cfg.visualType || heroType, 2, 0, 0, cfg.color);
+      ctx.restore();
+    }
+    this.drawCharacterAccessory(ctx, accessory, 24, 0, 'front');
     ctx.restore();
   }
 
-  renderEnemyPortrait(canvas, enemyCfg) {
+  renderEnemyPortrait(canvas, enemyCfg, customizer = null) {
     if (!canvas || !enemyCfg) return;
     const ctx = canvas.getContext('2d');
+    const id = enemyCfg.id;
+    const accessory = enemyCfg.accessory || 'none';
+    const customImg = enemyCfg.useNoCustomImage
+      ? null
+      : enemyCfg.overrideImageEl || (customizer ? customizer.getCustomImage('enemy', id) : null);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
-    ctx.translate(canvas.width * 0.5, canvas.height * 0.58);
-    const scale = enemyCfg.isBoss ? 0.85 : 1.18;
-    ctx.scale(scale, scale);
-    this.drawModernEnemyBody(
-      ctx,
-      { type: enemyCfg.id, color: enemyCfg.color, radius: enemyCfg.radius, uid: 1 },
-      0,
-      0
-    );
+    const s = canvas.width / 78;
+    ctx.translate(canvas.width * 0.5, canvas.height * 0.56);
+    ctx.scale(s, s);
+
+    const previewRadius = enemyCfg.isBoss ? 28 : 22;
+    this.drawCharacterAccessory(ctx, accessory, previewRadius, 0, 'back');
+    if (customImg) {
+      const sz = 64;
+      ctx.drawImage(customImg, -sz * 0.5, -sz * 0.52, sz, sz);
+    } else {
+      const bodyScale = enemyCfg.isBoss ? 0.85 : 1.18;
+      ctx.save();
+      ctx.scale(bodyScale, bodyScale);
+      this.drawModernEnemyBody(
+        ctx,
+        {
+          type: enemyCfg.visualType || id,
+          color: enemyCfg.color,
+          radius: enemyCfg.radius || 20,
+          uid: 1
+        },
+        0,
+        0
+      );
+      ctx.restore();
+    }
+    this.drawCharacterAccessory(ctx, accessory, previewRadius, 0, 'front');
     ctx.restore();
   }
 }
